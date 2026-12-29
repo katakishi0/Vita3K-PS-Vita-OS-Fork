@@ -17,6 +17,7 @@
 
 #include "private.h"
 
+#include <bgm_player/functions.h>
 #include <config/functions.h>
 #include <config/state.h>
 #include <dialog/state.h>
