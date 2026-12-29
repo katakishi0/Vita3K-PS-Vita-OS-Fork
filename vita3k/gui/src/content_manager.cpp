@@ -559,7 +559,7 @@ void draw_content_manager(GuiState &gui, EmuEnvState &emuenv) {
         }
     }
 
-    ImGui::ScrollWhenDragging();
+    scroll_when_dragging();
     ImGui::EndChild();
 
     ImGui::SetWindowFontScale(1.2f * RES_SCALE.x);

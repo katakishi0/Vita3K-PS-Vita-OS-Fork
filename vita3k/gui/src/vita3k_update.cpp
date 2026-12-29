@@ -428,7 +428,7 @@ void draw_vita3k_update(GuiState &gui, EmuEnvState &emuenv) {
             }
             ImGui::PopID();
             ImGui::Separator();
-            ImGui::ScrollWhenDragging();
+            scroll_when_dragging();
         }
         ImGui::Columns(1);
         ImGui::EndChild();

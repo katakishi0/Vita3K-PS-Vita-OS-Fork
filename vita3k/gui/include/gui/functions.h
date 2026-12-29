@@ -30,6 +30,37 @@ struct EmuEnvState;
 
 namespace gui {
 
+// Compat: ImGui::ScrollWhenDragging() nao existe no ImGui 1.91.3 usado pelo
+// core pre-Qt. Equivalente simples: arrastar com o botao esquerdo do mouse
+// dentro da janela/child atual rola o conteudo verticalmente.
+inline void scroll_when_dragging() {
+    const ImGuiIO &io = ImGui::GetIO();
+    if (!io.MouseDown[0] || !ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows))
+        return;
+
+    static ImVec2 last_mouse_pos;
+    static bool dragging = false;
+    if (io.MouseClicked[0]) {
+        dragging = true;
+        last_mouse_pos = io.MousePos;
+    }
+    if (dragging && io.MouseDown[0]) {
+        const float delta_y = last_mouse_pos.y - io.MousePos.y;
+        if (delta_y != 0.f) {
+            const float max_scroll = ImGui::GetScrollMaxY();
+            float new_scroll = ImGui::GetScrollY() + delta_y;
+            if (new_scroll < 0.f)
+                new_scroll = 0.f;
+            if (new_scroll > max_scroll)
+                new_scroll = max_scroll;
+            ImGui::SetScrollY(new_scroll);
+            last_mouse_pos = io.MousePos;
+        }
+    }
+    if (!io.MouseDown[0])
+        dragging = false;
+}
+
 enum GenericDialogState {
     UNK_STATE,
     CONFIRM_STATE,

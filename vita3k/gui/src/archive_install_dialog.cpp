@@ -306,7 +306,7 @@ void draw_archive_install_dialog(GuiState &gui, EmuEnvState &emuenv) {
         }
         }
     }
-    ImGui::ScrollWhenDragging();
+    scroll_when_dragging();
     ImGui::EndChild();
     ImGui::PopStyleVar();
     ImGui::End();
