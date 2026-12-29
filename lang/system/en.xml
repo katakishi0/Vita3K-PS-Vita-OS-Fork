@@ -570,6 +570,16 @@ Check vita3k.log to see console output for details.
 		<l2_r2_triggers>L2/R2 triggers will be displayed only if PSTV mode is enabled.</l2_r2_triggers>
 	</overlay>
 
+	<patch_check>
+		<new_app_version_available>A new version of the application is available.</new_app_version_available>
+		<downloading_app_update>Downloading the application update file...
+You can check the progress of the download in the notification list.</downloading_app_update>
+		<download>Download</download>
+		<not_enough_space>Could not download.
+There is not enough free space on the memory card.Create at least {} free space on the memory card, and then try to download again.</not_enough_space>
+		<version>Version {}</version>
+	</patch_check>
+
 	<performance_overlay>
 		<avg>Avg</avg>
 		<min>Min</min>
