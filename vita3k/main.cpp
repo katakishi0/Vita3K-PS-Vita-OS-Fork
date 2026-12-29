@@ -218,6 +218,10 @@ int main(int argc, char *argv[]) {
     if (!cfg.console) {
         gui::pre_init(gui, emuenv);
         if (!emuenv.cfg.initial_setup) {
+            // The initial setup screen edits this optional value directly.
+            // Keep the pre-Qt default so a fresh configuration cannot crash
+            // when the user advances past firmware installation.
+            emuenv.cfg.system_music.emplace(false);
             if (gui::init_bgm(emuenv, { "pd0", "data/systembgm/initialsetup.at9" }))
                 gui::switch_bgm_state(false);
             while (!emuenv.cfg.initial_setup) {

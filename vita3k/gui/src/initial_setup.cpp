@@ -74,6 +74,11 @@ void draw_initial_setup(GuiState &gui, EmuEnvState &emuenv) {
     static InitialSetup setup = SELECT_LANGUAGE;
     static std::string title_str;
 
+    // Keep this screen safe even when called without the normal main-loop
+    // initialization (or after another flow reset the temporary optional).
+    if (!emuenv.cfg.system_music.has_value())
+        emuenv.cfg.system_music.emplace(false);
+
     const ImVec2 VIEWPORT_SIZE(emuenv.logical_viewport_size.x, emuenv.logical_viewport_size.y);
     const ImVec2 VIEWPORT_POS(emuenv.logical_viewport_pos.x, emuenv.logical_viewport_pos.y);
     const ImVec2 RES_SCALE(emuenv.gui_scale.x, emuenv.gui_scale.y);
