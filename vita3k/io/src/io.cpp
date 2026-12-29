@@ -130,9 +130,9 @@ bool init(IOState &io, const fs::path &cache_path, const fs::path &log_path, con
 }
 
 void init_device_paths(IOState &io) {
-    device_paths.savedata0 = "user/" + io.user_id + "/savedata/" + io.savedata;
-    device_paths.app0 = device::remove_device_from_path(io.app_path, device::get_device(io.app_path));
-    device_paths.addcont0 = "addcont/" + io.addcont;
+    io.device_paths.savedata0 = "user/" + io.user_id + "/savedata/" + io.savedata;
+    io.device_paths.app0 = device::remove_device_from_path(io.app_path, device::get_device(io.app_path));
+    io.device_paths.addcont0 = "addcont/" + io.addcont;
 }
 
 bool init_savedata_app_path(IOState &io, const fs::path &pref_path) {
