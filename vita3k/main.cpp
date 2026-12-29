@@ -1,5 +1,5 @@
 // Vita3K emulator project
-// Copyright (C) 2026 Vita3K team
+// Copyright (C) 2025 Vita3K team
 //
 // This program is free software; you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -18,7 +18,6 @@
 #include "interface.h"
 
 #include <app/functions.h>
-#include <bgm_player/functions.h>
 #include <config/functions.h>
 #include <config/version.h>
 #include <dialog/state.h>
@@ -28,6 +27,7 @@
 #include <gui/state.h>
 #include <include/cpu.h>
 #include <include/environment.h>
+#include <io/device.h>
 #include <io/state.h>
 #include <kernel/state.h>
 #include <modules/module_parent.h>
@@ -52,73 +52,14 @@
 #define SDL_MAIN_HANDLED
 #endif
 
-#ifdef TRACY_ENABLE
-#include <tracy/Tracy.hpp>
-#endif
-
-#ifdef __ANDROID__
-#include <SDL3/SDL_system.h>
-#include <jni.h>
-#include <unistd.h>
-#include <xxh3.h>
-#endif
-
 #include <SDL3/SDL_cpuinfo.h>
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
-#include <SDL3/SDL_main.h>
-
 #include <chrono>
 #include <cstdlib>
 #include <thread>
+#include <tracy/Tracy.hpp>
 
-#ifdef __ANDROID__
-static void set_current_game_id(const std::string_view game_id) {
-    // retrieve the JNI environment.
-    JNIEnv *env = reinterpret_cast<JNIEnv *>(SDL_GetAndroidJNIEnv());
-
-    // retrieve the Java instance of the SDLActivity
-    jobject activity = reinterpret_cast<jobject>(SDL_GetAndroidActivity());
-
-    // find the Java class of the activity. It should be SDLActivity or a subclass of it.
-    jclass clazz(env->GetObjectClass(activity));
-
-    // find the identifier of the method to call
-    jmethodID method_id = env->GetMethodID(clazz, "setCurrentGameId", "(Ljava/lang/String;)V");
-    jstring j_game_id = env->NewStringUTF(game_id.data());
-    env->CallVoidMethod(activity, method_id, j_game_id);
-
-    // clean up the local references.
-    env->DeleteLocalRef(j_game_id);
-    env->DeleteLocalRef(activity);
-    env->DeleteLocalRef(clazz);
-}
-
-static void run_execv(char *argv[], EmuEnvState &emuenv) {
-    // retrieve the JNI environment.
-    JNIEnv *env = reinterpret_cast<JNIEnv *>(SDL_GetAndroidJNIEnv());
-
-    // retrieve the Java instance of the SDLActivity
-    jobject activity = reinterpret_cast<jobject>(SDL_GetAndroidActivity());
-
-    // find the Java class of the activity. It should be SDLActivity or a subclass of it.
-    jclass clazz(env->GetObjectClass(activity));
-
-    // find the identifier of the method to call
-    jmethodID method_id = env->GetMethodID(clazz, "restartApp", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
-
-    // create the java string for the different parameters
-    jstring app_path = env->NewStringUTF(emuenv.load_app_path.c_str());
-    jstring exec_path = env->NewStringUTF(emuenv.load_exec_path.c_str());
-    jstring exec_args = env->NewStringUTF(emuenv.load_exec_argv.c_str());
-
-    env->CallVoidMethod(activity, method_id, app_path, exec_path, exec_args);
-
-    // The function call above will exit with some delay
-    // Exit now to match the behavior on PC
-    exit(0);
-};
-#else
 static void run_execv(char *argv[], EmuEnvState &emuenv) {
     char const *args[10];
     args[0] = argv[0];
@@ -138,50 +79,25 @@ static void run_execv(char *argv[], EmuEnvState &emuenv) {
                 args[7] = nullptr;
         } else
             args[5] = nullptr;
-    } else {
+    } else
         args[3] = nullptr;
-    }
 
-    // Execute the emulator again with some arguments
+        // Execute the emulator again with some arguments
 #ifdef _WIN32
-    FreeConsole();
     _execv(argv[0], args);
 #elif defined(__unix__) || defined(__APPLE__) && defined(__MACH__)
     execv(argv[0], const_cast<char *const *>(args));
 #endif
 }
-#endif
 
 int main(int argc, char *argv[]) {
-#ifdef TRACY_ENABLE
     ZoneScoped; // Tracy - Track main function scope
-#endif
     Root root_paths;
 
     app::init_paths(root_paths);
 
     if (logging::init(root_paths, true) != Success)
         return InitConfigFailed;
-
-#ifdef __ANDROID__
-    setvbuf(stdout, 0, _IOLBF, 0);
-    setvbuf(stderr, 0, _IONBF, 0);
-    int pfd[2];
-    pipe(pfd);
-    dup2(pfd[1], 1);
-    dup2(pfd[1], 2);
-    std::thread cout_thread([&pfd]() {
-        ssize_t rdsz;
-        char buf[512];
-        while ((rdsz = read(pfd[0], buf, sizeof buf - 1)) > 0) {
-            if (buf[rdsz - 1] == '\n')
-                --rdsz;
-            buf[rdsz] = 0; /* add null-terminator */
-            LOG_DEBUG("{}", buf);
-        }
-    });
-    cout_thread.detach();
-#endif
 
     // Check admin privs before init starts to avoid creating of file as other user by accident
     bool adminPriv = false;
@@ -272,13 +188,7 @@ int main(int argc, char *argv[]) {
         SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_SWITCH, "1");
         SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_JOY_CONS, "1");
 
-#ifdef __ANDROID__
-        // The Audio driver (used by default) is really really bad
-        SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "openslES");
-#endif
-
-        if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD | SDL_INIT_HAPTIC | SDL_INIT_SENSOR | SDL_INIT_CAMERA)) {
-            LOG_ERROR("SDL initialisation failed: {}", SDL_GetError());
+        if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD | SDL_INIT_HAPTIC)) {
             app::error_dialog("SDL initialisation failed.");
             return SDLInitFailed;
         }
@@ -305,35 +215,12 @@ int main(int argc, char *argv[]) {
     init_libraries(emuenv);
 
     GuiState gui;
-
-    std::chrono::system_clock::time_point present = std::chrono::system_clock::now();
-    std::chrono::system_clock::time_point later = std::chrono::system_clock::now();
-    constexpr double frame_time = 1000.0 / 60.0;
-
-    const auto wait_for_frame_done = [&]() {
-        // get the current time & get the time we worked for
-        present = std::chrono::system_clock::now();
-        std::chrono::duration<double, std::milli> work_time = present - later;
-        // check if we are running faster than ~60fps (16.67ms)
-        if (work_time.count() < frame_time) {
-            // sleep for delta time.
-            std::chrono::duration<double, std::milli> delta_ms(frame_time - work_time.count());
-            auto delta_ms_duration = std::chrono::duration_cast<std::chrono::milliseconds>(delta_ms);
-            std::this_thread::sleep_for(std::chrono::milliseconds(delta_ms_duration.count()));
-        }
-        // save the later time
-        later = std::chrono::system_clock::now();
-    };
-
     if (!cfg.console) {
         gui::pre_init(gui, emuenv);
-        bgm_player::init_bgm_player(emuenv.cfg.bgm_volume);
         if (!emuenv.cfg.initial_setup) {
-            emuenv.cfg.system_music.emplace(false);
-            if (bgm_player::init_bgm(emuenv.pref_path, true))
-                bgm_player::switch_bgm_state(true);
+            if (gui::init_bgm(emuenv, { "pd0", "data/systembgm/initialsetup.at9" }))
+                gui::switch_bgm_state(false);
             while (!emuenv.cfg.initial_setup) {
-                wait_for_frame_done();
                 if (handle_events(emuenv, gui)) {
                     gui::draw_begin(gui, emuenv);
                     gui::draw_initial_setup(gui, emuenv);
@@ -342,8 +229,7 @@ int main(int argc, char *argv[]) {
                 } else
                     return QuitRequested;
             }
-            if (!gui.fw_font)
-                gui::load_fonts(gui, emuenv, true);
+            run_execv(argv, emuenv);
         }
         gui::init(gui, emuenv);
         app::update_viewport(emuenv);
@@ -383,29 +269,60 @@ int main(int argc, char *argv[]) {
     }
 
     if (run_type == app::AppRunType::Extracted) {
-        emuenv.io.app_path = cfg.run_app_path ? *cfg.run_app_path : emuenv.app_info.app_title_id;
-        gui::init_user_app(gui, emuenv, emuenv.io.app_path);
+        emuenv.io.app_path = cfg.run_app_path ? *cfg.run_app_path : "ux0:app/" + emuenv.app_info.app_title_id;
+        gui::init_vita_app(gui, emuenv, emuenv.io.app_path);
         if (emuenv.cfg.run_app_path.has_value())
             emuenv.cfg.run_app_path.reset();
         else if (emuenv.cfg.content_path.has_value())
             emuenv.cfg.content_path.reset();
     }
 
+    const auto draw_app_background = [](GuiState &gui, EmuEnvState &emuenv) {
+        const ImVec2 VIEWPORT_SIZE(emuenv.logical_viewport_size.x, emuenv.logical_viewport_size.y);
+        const auto pos_min = ImVec2(emuenv.logical_viewport_pos.x, emuenv.logical_viewport_pos.y);
+        const auto pos_max = ImVec2(pos_min.x + emuenv.logical_viewport_size.x, pos_min.y + emuenv.logical_viewport_size.y);
+        ImGui::SetNextWindowPos(pos_min);
+        ImGui::SetNextWindowSize(VIEWPORT_SIZE);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+        ImGui::Begin("draw_background", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoSavedSettings);
+
+        if (gui.apps_background.contains(emuenv.io.app_path))
+            // Display application background
+            ImGui::GetBackgroundDrawList()->AddImage(gui.apps_background[emuenv.io.app_path], pos_min, pos_max);
+        // Application background not found
+        else
+            gui::draw_background(gui, emuenv);
+
+        ImGui::PopStyleVar();
+        ImGui::End();
+    };
+
     if (!cfg.console) {
 #if USE_DISCORD
         auto discord_rich_presence_old = emuenv.cfg.discord_rich_presence;
 #endif
 
+        std::chrono::system_clock::time_point present = std::chrono::system_clock::now();
+        std::chrono::system_clock::time_point later = std::chrono::system_clock::now();
+        const double frame_time = 1000.0 / 60.0;
         // Application not provided via argument, show app selector
         while (run_type == app::AppRunType::Unknown) {
-            wait_for_frame_done();
+            // get the current time & get the time we worked for
+            present = std::chrono::system_clock::now();
+            std::chrono::duration<double, std::milli> work_time = present - later;
+            // check if we are running faster than ~60fps (16.67ms)
+            if (work_time.count() < frame_time) {
+                // sleep for delta time.
+                std::chrono::duration<double, std::milli> delta_ms(frame_time - work_time.count());
+                auto delta_ms_duration = std::chrono::duration_cast<std::chrono::milliseconds>(delta_ms);
+                std::this_thread::sleep_for(std::chrono::milliseconds(delta_ms_duration.count()));
+            }
+            // save the later time
+            later = std::chrono::system_clock::now();
 
             if (handle_events(emuenv, gui)) {
-                gui::draw_begin(gui, emuenv);
-
-#ifdef TRACY_ENABLE
                 ZoneScopedN("UI rendering"); // Tracy - Track UI rendering loop scope
-#endif
+                gui::draw_begin(gui, emuenv);
 
 #if USE_DISCORD
                 discordrpc::update_init_status(emuenv.cfg.discord_rich_presence, &discord_rich_presence_old);
@@ -415,35 +332,58 @@ int main(int argc, char *argv[]) {
 
                 gui::draw_end(gui);
                 emuenv.renderer->swap_window(emuenv.window.get());
-#ifdef TRACY_ENABLE
                 FrameMark; // Tracy - Frame end mark for UI rendering loop
-#endif
             } else {
                 return QuitRequested;
             }
 
             if (!emuenv.io.app_path.empty()) {
-                run_type = app::AppRunType::Extracted;
                 gui.vita_area.home_screen = false;
-                gui.vita_area.live_area_screen = false;
+                const auto &id = fs::path(emuenv.io.app_path).stem().string();
+                if (gui.updates_install.contains(id)) {
+                    const auto &update_install = gui.updates_install[id];
+                    if (update_install.state == UpdateState::WAITING_INSTALL) {
+                        gui::init_app_background(gui, emuenv, emuenv.io.app_path);
+                        gui::update_install(gui, emuenv, id);
+                        while (update_install.state == UpdateState::INSTALLING) {
+                            handle_events(emuenv, gui);
+                            gui::draw_begin(gui, emuenv);
+                            draw_app_background(gui, emuenv);
+                            ImGui::PushFont(gui.vita_font[emuenv.current_font_level]);
+                            gui::draw_pkg_install(gui, emuenv);
+                            ImGui::PopFont();
+                            gui::draw_end(gui);
+                            emuenv.renderer->swap_window(emuenv.window.get());
+                        }
+                        if (update_install.state == UpdateState::FAILED) {
+                            gui.vita_area.home_screen = true;
+                            gui.gate_animation.start(GateAnimationState::ReturnApp);
+                            app::error_dialog(fmt::format("Failed to install update for {}.", emuenv.io.app_path), emuenv.window.get());
+                            emuenv.io.app_path.clear();
+                            continue;
+                        } else if (update_install.state == UpdateState::SUCCESS) {
+                            LOG_INFO("Update for {} installed successfully.", emuenv.current_app_title);
+                            gui::update_last_time_app_used(gui, emuenv, emuenv.io.app_path);
+                        }
+                        gui::refresh_live_area(gui, emuenv, emuenv.io.app_path);
+                    }
+                }
+
+                run_type = app::AppRunType::Extracted;
             }
         }
     }
 
-    gui::set_config(emuenv);
-
     // When backend render is changed before boot app, reboot emu in new backend render and run app
-    if ((emuenv.renderer->current_backend != emuenv.backend_renderer)
-#ifdef __ANDROID__
-        || (emuenv.renderer->current_custom_driver != emuenv.cfg.current_config.custom_driver_name)
-#endif
-    ) {
+    if (emuenv.renderer->current_backend != emuenv.backend_renderer) {
         emuenv.load_app_path = emuenv.io.app_path;
         run_execv(argv, emuenv);
         return Success;
     }
 
-    const auto APP_INDEX = gui::get_app_index(gui, emuenv.io.app_path);
+    gui::set_config(gui, emuenv, emuenv.io.app_path);
+
+    const auto APP_INDEX = gui::get_app_index(gui, emuenv.io.app_path.find("vsh") != std::string::npos ? "emu:vsh/shell" : emuenv.io.app_path);
     emuenv.app_info.app_version = APP_INDEX->app_ver;
     emuenv.app_info.app_category = APP_INDEX->category;
     emuenv.io.addcont = APP_INDEX->addcont;
@@ -452,10 +392,6 @@ int main(int argc, char *argv[]) {
     emuenv.current_app_title = APP_INDEX->title;
     emuenv.app_info.app_short_title = APP_INDEX->stitle;
     emuenv.io.title_id = APP_INDEX->title_id;
-
-#ifdef __ANDROID__
-    set_current_game_id(emuenv.io.title_id);
-#endif
 
     // Check license for PS App Only
     get_license(emuenv, emuenv.io.title_id, emuenv.io.content_id);
@@ -471,26 +407,15 @@ int main(int argc, char *argv[]) {
         gui.imgui_state->do_clear_screen = false;
     }
 
-    bgm_player::switch_bgm_state(true);
-    gui::init_app_background(gui, emuenv, emuenv.io.app_path);
+    gui::switch_bgm_state(true);
+    if (emuenv.io.app_path.find("vsh") == std::string::npos)
+        gui::init_app_background(gui, emuenv, emuenv.io.app_path);
     gui::update_last_time_app_used(gui, emuenv, emuenv.io.app_path);
 
     if (!app::late_init(emuenv)) {
         app::error_dialog("Failed to initialize Vita3K", emuenv.window.get());
         return 1;
     }
-
-    const auto draw_app_background = [](GuiState &gui, EmuEnvState &emuenv) {
-        const auto pos_min = ImVec2(emuenv.logical_viewport_pos.x, emuenv.logical_viewport_pos.y);
-        const auto pos_max = ImVec2(pos_min.x + emuenv.logical_viewport_size.x, pos_min.y + emuenv.logical_viewport_size.y);
-
-        if (gui.apps_background.contains(emuenv.io.app_path))
-            // Display application background
-            ImGui::GetBackgroundDrawList()->AddImage(gui.apps_background[emuenv.io.app_path], pos_min, pos_max);
-        // Application background not found
-        else
-            gui::draw_background(gui, emuenv);
-    };
 
     int32_t main_module_id;
     {
@@ -524,11 +449,7 @@ int main(int argc, char *argv[]) {
     SDL_SetWindowTitle(emuenv.window.get(), fmt::format("{} | {} ({}) | Please wait, loading...", window_title, emuenv.current_app_title, emuenv.io.title_id).c_str());
 
     while (handle_events(emuenv, gui) && (emuenv.frame_count == 0) && !emuenv.load_exec) {
-#ifdef TRACY_ENABLE
         ZoneScopedN("Game loading"); // Tracy - Track game loading loop scope
-#endif
-        wait_for_frame_done();
-
         // Driver acto!
         renderer::process_batches(*emuenv.renderer.get(), emuenv.renderer->features, emuenv.mem, emuenv.cfg);
 
@@ -542,18 +463,11 @@ int main(int argc, char *argv[]) {
 
         gui::draw_end(gui);
         emuenv.renderer->swap_window(emuenv.window.get());
-#ifdef TRACY_ENABLE
         FrameMark; // Tracy - Frame end mark for game loading loop
-#endif
     }
 
     while (handle_events(emuenv, gui) && !emuenv.load_exec) {
-#ifdef TRACY_ENABLE
         ZoneScopedN("Game rendering"); // Tracy - Track game rendering loop scope
-#endif
-        if (emuenv.kernel.is_threads_paused())
-            wait_for_frame_done();
-
         // Driver acto!
         renderer::process_batches(*emuenv.renderer.get(), emuenv.renderer->features, emuenv.mem, emuenv.cfg);
 
@@ -586,9 +500,7 @@ int main(int argc, char *argv[]) {
 
         gui::draw_end(gui);
         emuenv.renderer->swap_window(emuenv.window.get());
-#ifdef TRACY_ENABLE
         FrameMark; // Tracy - Frame end mark for game rendering loop
-#endif
     }
 
 #ifdef _WIN32

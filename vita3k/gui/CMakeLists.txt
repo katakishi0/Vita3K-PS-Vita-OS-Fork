@@ -1,4 +1,6 @@
-set(GUI_SOURCES
+add_library(
+	gui
+	STATIC
 	include/gui/functions.h
 	include/gui/imgui_impl_sdl_gl3.h
 	include/gui/imgui_impl_sdl_state.h
@@ -7,6 +9,7 @@ set(GUI_SOURCES
 	include/gui/state.h
 	src/app_context_menu.cpp
 	src/archive_install_dialog.cpp
+	src/bgm_player.cpp
 	src/common_dialog.cpp
 	src/compile_shaders.cpp
 	src/condvars_dialog.cpp
@@ -37,7 +40,6 @@ set(GUI_SOURCES
 	src/threads_dialog.cpp
 	src/trophy_collection.cpp
 	src/user_management.cpp
-	src/overlay_dialog.cpp
 	src/controls_dialog.cpp
 	src/controllers_dialog.cpp
 	src/allocations_dialog.cpp
@@ -48,29 +50,7 @@ set(GUI_SOURCES
 	src/welcome_dialog.cpp
 )
 
-# Add macOS-specific Objective-C++ files
-if(APPLE)
-	list(APPEND GUI_SOURCES
-		include/gui/macos_helper.h
-		src/macos_helper.mm
-	)
-endif()
-
-add_library(gui STATIC ${GUI_SOURCES})
-
 target_include_directories(gui PUBLIC include ${CMAKE_SOURCE_DIR}/vita3k)
-target_link_libraries(gui PUBLIC app bgm_player compat config dialog emuenv ime imgui lang regmgr np)
-target_link_libraries(gui PRIVATE audio camera cppcommon ctrl kernel miniz motion psvpfsparser pugixml::pugixml stb renderer packages SDL3::SDL3 touch vkutil host::dialog concurrentqueue)
-# Link macOS frameworks for Objective-C++ code
-if(APPLE)
-	target_link_libraries(gui PRIVATE
-		"-framework Foundation"
-		"-framework ImageIO"
-		"-framework UniformTypeIdentifiers"
-	)
-elseif(ANDROID)
-	target_link_libraries(gui PRIVATE android)
-endif()
-if(TRACY_ENABLE_ON_CORE_COMPONENTS)
-	target_link_libraries(gui PUBLIC tracy)
-endif()
+target_link_libraries(gui PUBLIC app codec compat config dialog emuenv ime imgui lang regmgr np)
+target_link_libraries(gui PRIVATE audio cubeb cppcommon ctrl kernel miniz psvpfsparser pugixml::pugixml stb renderer packages SDL3::SDL3 touch vkutil host::dialog concurrentqueue)
+target_link_libraries(gui PUBLIC tracy)

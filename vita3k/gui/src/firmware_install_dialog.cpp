@@ -1,5 +1,5 @@
 // Vita3K emulator project
-// Copyright (C) 2026 Vita3K team
+// Copyright (C) 2025 Vita3K team
 //
 // This program is free software; you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -17,7 +17,6 @@
 
 #include "private.h"
 
-#include <bgm_player/functions.h>
 #include <config/state.h>
 #include <dialog/state.h>
 #include <gui/functions.h>
@@ -32,7 +31,7 @@ namespace gui {
 void draw_firmware_install_dialog(GuiState &gui, EmuEnvState &emuenv) {
     static std::string fw_version;
     static bool delete_pup_file;
-    static fs::path pup_path{};
+    static std::filesystem::path pup_path = "";
 
     static std::mutex install_mutex;
     static bool draw_file_dialog = true;
@@ -61,7 +60,7 @@ void draw_firmware_install_dialog(GuiState &gui, EmuEnvState &emuenv) {
 
         if (result == host::dialog::filesystem::Result::SUCCESS) {
             std::thread installation([&emuenv]() {
-                fw_version = install_pup(emuenv.pref_path, pup_path, progress_callback);
+                fw_version = install_pup(emuenv.pref_path, fs::path(pup_path.native()), progress_callback);
                 std::lock_guard<std::mutex> lock(install_mutex);
                 finished_installing = true;
             });
@@ -124,16 +123,14 @@ void draw_firmware_install_dialog(GuiState &gui, EmuEnvState &emuenv) {
             ImGui::SetCursorPos(ImVec2(POS_BUTTON, ImGui::GetWindowSize().y - BUTTON_SIZE.y - (20.f * SCALE.y)));
             if (ImGui::Button(common["ok"].c_str(), BUTTON_SIZE)) {
                 if (delete_pup_file) {
-                    fs::remove(pup_path);
+                    fs::remove(fs::path(pup_path.native()));
                     delete_pup_file = false;
                 }
                 get_modules_list(gui, emuenv);
                 if (emuenv.cfg.initial_setup)
                     init_theme(gui, emuenv, gui.users[emuenv.cfg.user_id].theme_id);
-                else {
-                    if (bgm_player::init_bgm(emuenv.pref_path, true))
-                        bgm_player::switch_bgm_state(false);
-                }
+                else if (gui::init_bgm(emuenv, { "pd0", "data/systembgm/initialsetup.at9" }))
+                    gui::switch_bgm_state(false);
                 fw_version.clear();
                 pup_path = "";
                 gui.file_menu.firmware_install_dialog = false;
