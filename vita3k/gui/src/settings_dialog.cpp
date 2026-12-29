@@ -1,4 +1,4 @@
-﻿// Vita3K emulator project
+// Vita3K emulator project
 // Copyright (C) 2025 Vita3K team
 //
 // This program is free software; you can redistribute it and/or modify
@@ -111,12 +111,12 @@ static void reset_emulator(GuiState &gui, EmuEnvState &emuenv) {
 }
 
 static void change_emulator_path(GuiState &gui, EmuEnvState &emuenv) {
-    std::filesystem::path emulator_path = "";
+    fs::path emulator_path{};
     host::dialog::filesystem::Result result = host::dialog::filesystem::pick_folder(emulator_path);
 
-    if (result == host::dialog::filesystem::Result::SUCCESS && emulator_path.native() != emuenv.pref_path.native()) {
+    if (result == host::dialog::filesystem::Result::SUCCESS && emulator_path != emuenv.pref_path) {
         // Refresh the working paths
-        emuenv.pref_path = fs::path(emulator_path.native()) / "";
+        emuenv.pref_path = emulator_path / "";
 
         // TODO: Move app old to new path
         reset_emulator(gui, emuenv);
@@ -618,7 +618,7 @@ void draw_settings_dialog(GuiState &gui, EmuEnvState &emuenv) {
         if (!is_vulkan && !has_integer_multiplier)
             config.disable_surface_sync = true;
 
-        if ((!is_vulkan && has_integer_multiplier) || emuenv.renderer->features.support_memory_mapping) {
+        if ((!is_vulkan && has_integer_multiplier) || emuenv.renderer->features.enable_memory_mapping) {
             // surface sync is supported on vulkan only when memory mapping is enabled
             ImGui::Checkbox(lang.gpu["disable_surface_sync"].c_str(), &config.disable_surface_sync);
             SetTooltipEx(lang.gpu["surface_sync_description"].c_str());

@@ -172,8 +172,8 @@ void draw_pkg_install(GuiState &gui, EmuEnvState &emuenv) {
 
 void draw_pkg_install_dialog(GuiState &gui, EmuEnvState &emuenv) {
     host::dialog::filesystem::Result result = host::dialog::filesystem::Result::CANCEL;
-    static std::filesystem::path pkg_path = "";
-    static std::filesystem::path license_path = "";
+    static fs::path pkg_path{};
+    static fs::path license_path{};
     static std::string title, zRIF;
     static bool draw_file_dialog = true;
     static bool delete_pkg_file, delete_license_file;
@@ -184,7 +184,7 @@ void draw_pkg_install_dialog(GuiState &gui, EmuEnvState &emuenv) {
         result = host::dialog::filesystem::open_file(pkg_path, { { "PlayStation Store Downloaded Package", { "pkg" } } });
         draw_file_dialog = false;
         if (result == host::dialog::filesystem::Result::SUCCESS) {
-            fs::ifstream infile(pkg_path.native(), std::ios::binary);
+            fs::ifstream infile(pkg_path, std::ios::binary);
             PkgHeader pkg_header{};
             infile.read(reinterpret_cast<char *>(&pkg_header), sizeof(PkgHeader));
             std::string title_id_str(pkg_header.content_id);
@@ -245,7 +245,7 @@ void draw_pkg_install_dialog(GuiState &gui, EmuEnvState &emuenv) {
         case State::LICENSE: {
             result = host::dialog::filesystem::open_file(license_path, { { "PlayStation Vita software license file", { "bin", "rif" } } });
             if (result == host::dialog::filesystem::Result::SUCCESS) {
-                fs::ifstream binfile(license_path.native(), std::ios::in | std::ios::binary | std::ios::ate);
+                fs::ifstream binfile(license_path, std::ios::in | std::ios::binary | std::ios::ate);
                 zRIF = rif2zrif(binfile);
                 state = State::INSTALL;
             } else {
@@ -276,7 +276,7 @@ void draw_pkg_install_dialog(GuiState &gui, EmuEnvState &emuenv) {
         }
         case State::INSTALL: {
             draw_file_dialog = false;
-            pkg_install(gui, emuenv, pkg_path.native(), zRIF);
+            pkg_install(gui, emuenv, pkg_path, zRIF);
             state = State::INSTALLING;
             break;
         }
@@ -294,21 +294,21 @@ void draw_pkg_install_dialog(GuiState &gui, EmuEnvState &emuenv) {
             ImGui::Separator();
             ImGui::Spacing();
             ImGui::Checkbox(lang["delete_pkg"].c_str(), &delete_pkg_file);
-            if (license_path != "")
+            if (!license_path.empty())
                 ImGui::Checkbox(lang["delete_bin_rif"].c_str(), &delete_license_file);
             ImGui::Spacing();
             ImGui::SetCursorPos(ImVec2(POS_BUTTON, ImGui::GetWindowSize().y - BUTTON_SIZE.y - (20.f * SCALE.y)));
             if (ImGui::Button(common["ok"].c_str(), BUTTON_SIZE)) {
                 if (delete_pkg_file) {
-                    fs::remove(fs::path(pkg_path.native()));
+                    fs::remove(pkg_path);
                     delete_pkg_file = false;
                 }
                 if (delete_license_file) {
-                    fs::remove(fs::path(license_path.native()));
+                    fs::remove(license_path);
                     delete_license_file = false;
                 }
-                pkg_path = "";
-                license_path = "";
+                pkg_path.clear();
+                license_path.clear();
                 gui.file_menu.pkg_install_dialog = false;
                 draw_file_dialog = true;
                 zRIF.clear();
@@ -324,9 +324,9 @@ void draw_pkg_install_dialog(GuiState &gui, EmuEnvState &emuenv) {
             ImGui::SetCursorPos(ImVec2(POS_BUTTON, ImGui::GetWindowSize().y - BUTTON_SIZE.y - (20.f * SCALE.y)));
             if (ImGui::Button(common["ok"].c_str(), BUTTON_SIZE)) {
                 gui.file_menu.pkg_install_dialog = false;
-                pkg_path = "";
+                pkg_path.clear();
                 draw_file_dialog = true;
-                license_path = "";
+                license_path.clear();
                 state = State::UNDEFINED;
                 zRIF.clear();
                 emuenv.app_info = {};
