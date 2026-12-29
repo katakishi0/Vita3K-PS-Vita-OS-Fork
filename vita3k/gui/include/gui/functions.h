@@ -148,6 +148,7 @@ void save_user(GuiState &gui, EmuEnvState &emuenv, const std::string &user_id);
 void select_app(GuiState &gui, const std::string &title_id);
 void set_bgm_volume(const float vol);
 void set_config(GuiState &gui, EmuEnvState &emuenv, const std::string &app_path);
+void set_current_config(EmuEnvState &emuenv, const std::string &app_path);
 bool set_scroll_animation(float &scroll, float target_scroll, const std::string &target_id, std::function<void(float)> set_scroll);
 void set_shaders_compiled_display(GuiState &gui, EmuEnvState &emuenv);
 void stop_bgm();
