@@ -48,6 +48,7 @@ typedef std::shared_ptr<Socket> SocketPtr;
 struct Socket {
     int sockopt_so_onesbcast = 0;
     int sce_type;
+    uint32_t bound_ctx_id = 0;
 
     explicit Socket(int domain, int type, int protocol)
         : sce_type(type) {}
