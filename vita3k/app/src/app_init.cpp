@@ -308,6 +308,20 @@ bool init(EmuEnvState &state, Config &cfg, const Root &root_paths) {
 
     // Set initall current config for current backend renderer and custom driver with run app path if provided
     gui::set_current_config(state, state.cfg.run_app_path.has_value() ? *state.cfg.run_app_path : "");
+
+    // Keep the runtime enum in sync with the persisted string. Without this
+    // conversion a fresh EmuEnvState keeps its default OpenGL enum even when
+    // the config says Vulkan, making the settings UI and actual renderer
+    // disagree after restarting the emulator.
+    if (state.cfg.current_config.backend_renderer == "OpenGL")
+        state.backend_renderer = renderer::Backend::OpenGL;
+    else if (state.cfg.current_config.backend_renderer == "Vulkan")
+        state.backend_renderer = renderer::Backend::Vulkan;
+    else {
+        LOG_WARN("Unknown backend renderer '{}', defaulting to Vulkan.", state.cfg.current_config.backend_renderer);
+        state.cfg.current_config.backend_renderer = "Vulkan";
+        state.backend_renderer = renderer::Backend::Vulkan;
+    }
     LOG_INFO("backend-renderer: {}", state.cfg.current_config.backend_renderer);
 
     LOG_INFO("Base path: {}", state.base_path);
