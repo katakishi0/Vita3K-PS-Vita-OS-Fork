@@ -130,9 +130,9 @@ bool init(IOState &io, const fs::path &cache_path, const fs::path &log_path, con
 }
 
 void init_device_paths(IOState &io) {
-    io.device_paths.savedata0 = "user/" + io.user_id + "/savedata/" + io.savedata;
-    io.device_paths.app0 = device::remove_device_from_path(io.app_path, device::get_device(io.app_path));
-    io.device_paths.addcont0 = "addcont/" + io.addcont;
+    device_paths.savedata0 = "user/" + io.user_id + "/savedata/" + io.savedata;
+    device_paths.app0 = device::remove_device_from_path(io.app_path, device::get_device(io.app_path));
+    device_paths.addcont0 = "addcont/" + io.addcont;
 }
 
 bool init_savedata_app_path(IOState &io, const fs::path &pref_path) {
@@ -201,7 +201,7 @@ std::string convert_path(const std::string &path) {
     return convert_path;
 }
 
-std::string translate_path(const char *path, VitaIoDevice &device, const IOState &io) {
+std::string translate_path(const char *path, VitaIoDevice &device, const IOState::DevicePaths &device_paths) {
     auto relative_path = device::remove_duplicate_device(path, device);
 
     // replace invalid slashes with proper forward slash
@@ -213,22 +213,22 @@ std::string translate_path(const char *path, VitaIoDevice &device, const IOState
     switch (device) {
     case +VitaIoDevice::savedata0: // Redirect savedata0: to ux0:user/00/savedata/<title_id>
     case +VitaIoDevice::savedata1: {
-        relative_path = device::remove_device_from_path(relative_path, device, io.device_paths.savedata0);
+        relative_path = device::remove_device_from_path(relative_path, device, device_paths.savedata0);
         device = VitaIoDevice::ux0;
         break;
     }
     case +VitaIoDevice::app0: { // Redirect app0: to ux0:app/<title_id>
-        relative_path = device::remove_device_from_path(relative_path, device, io.device_paths.app0);
-        device = device::get_device(io.app_path);
+        relative_path = device::remove_device_from_path(relative_path, device, device_paths.app0);
+        device = VitaIoDevice::ux0;
         break;
     }
     case +VitaIoDevice::addcont0: { // Redirect addcont0: to ux0:addcont/<title_id>
-        relative_path = device::remove_device_from_path(relative_path, device, io.device_paths.addcont0);
+        relative_path = device::remove_device_from_path(relative_path, device, device_paths.addcont0);
         device = VitaIoDevice::ux0;
         break;
     }
     case +VitaIoDevice::cache0: { // Redirect cache0: to ux0:cache/<title_id>
-        relative_path = device::remove_device_from_path(relative_path, device, "cache/" + io.title_id);
+        relative_path = device::remove_device_from_path(relative_path, device);
         device = VitaIoDevice::ux0;
         break;
     }
@@ -291,7 +291,7 @@ std::string translate_path(const char *path, VitaIoDevice &device, const IOState
 fs::path expand_path(IOState &io, const char *path, const fs::path &pref_path) {
     auto device = device::get_device(path);
 
-    const auto translated_path = translate_path(path, device, io);
+    const auto translated_path = translate_path(path, device, io.device_paths);
     return device::construct_emulated_path(device, translated_path, pref_path, io.redirect_stdio).string();
 }
 
@@ -319,7 +319,7 @@ SceUID open_file(IOState &io, const char *path, const int flags, const fs::path 
         return fd;
     }
 
-    const auto translated_path = translate_path(path, device, io);
+    const auto translated_path = translate_path(path, device, io.device_paths);
     if (translated_path.empty()) {
         LOG_ERROR("Cannot translate path: {}", path);
         return IO_ERROR(SCE_ERROR_ERRNO_ENOENT);
@@ -508,7 +508,7 @@ int stat_file(IOState &io, const char *file, SceIoStat *statp, const fs::path &p
             return IO_ERROR(SCE_ERROR_ERRNO_ENOENT);
         }
 
-        const auto translated_path = translate_path(file, device, io);
+        const auto translated_path = translate_path(file, device, io.device_paths);
         file_path = device::construct_emulated_path(device, translated_path, pref_path, io.redirect_stdio);
 
         if (!fs::exists(file_path)) {
@@ -620,7 +620,7 @@ int remove_file(IOState &io, const char *file, const fs::path &pref_path, const 
         return IO_ERROR(SCE_ERROR_ERRNO_ENOENT);
     }
 
-    const auto translated_path = translate_path(file, device, io);
+    const auto translated_path = translate_path(file, device, io.device_paths);
     if (translated_path.empty()) {
         LOG_ERROR("Cannot translate path: {}", translated_path);
         return IO_ERROR(SCE_ERROR_ERRNO_ENOENT);
@@ -652,13 +652,13 @@ int rename(IOState &io, const char *old_name, const char *new_name, const fs::pa
         return IO_ERROR(SCE_ERROR_ERRNO_ENOENT);
     }
 
-    const auto translated_old_path = translate_path(old_name, device, io);
+    const auto translated_old_path = translate_path(old_name, device, io.device_paths);
     if (translated_old_path.empty()) {
         LOG_ERROR("Cannot translate path: {}", translated_old_path);
         return IO_ERROR(SCE_ERROR_ERRNO_ENOENT);
     }
 
-    const auto translated_new_path = translate_path(new_name, device, io);
+    const auto translated_new_path = translate_path(new_name, device, io.device_paths);
     if (translated_new_path.empty()) {
         LOG_ERROR("Cannot translate path: {}", translated_new_path);
         return IO_ERROR(SCE_ERROR_ERRNO_ENOENT);
@@ -689,7 +689,7 @@ int rename(IOState &io, const char *old_name, const char *new_name, const fs::pa
 SceUID open_dir(IOState &io, const char *path, const fs::path &pref_path, const char *export_name) {
     auto device = device::get_device(path);
     auto device_for_icase = device;
-    const auto translated_path = translate_path(path, device, io);
+    const auto translated_path = translate_path(path, device, io.device_paths);
 
     auto dir_path = device::construct_emulated_path(device, translated_path, pref_path, io.redirect_stdio) / "";
     if (!fs::exists(dir_path)) {
@@ -806,7 +806,7 @@ bool copy_path(const fs::path &src_path, const fs::path &pref_path, const std::s
 
 int create_dir(IOState &io, const char *dir, int mode, const fs::path &pref_path, const char *export_name, const bool recursive) {
     auto device = device::get_device(dir);
-    const auto translated_path = translate_path(dir, device, io);
+    const auto translated_path = translate_path(dir, device, io.device_paths);
     if (translated_path.empty()) {
         LOG_ERROR("Failed to translate path: {}", dir);
         return IO_ERROR(SCE_ERROR_ERRNO_ENOENT);
@@ -853,7 +853,7 @@ int remove_dir(IOState &io, const char *dir, const fs::path &pref_path, const ch
         return IO_ERROR(SCE_ERROR_ERRNO_ENOENT);
     }
 
-    const auto translated_path = translate_path(dir, device, io);
+    const auto translated_path = translate_path(dir, device, io.device_paths);
     if (translated_path.empty()) {
         LOG_ERROR("Cannot translate path: {}", dir);
         return IO_ERROR(SCE_ERROR_ERRNO_ENOENT);

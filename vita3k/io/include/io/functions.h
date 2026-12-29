@@ -42,7 +42,7 @@ fs::path find_in_cache(IOState &io, const std::string &system_path);
 
 fs::path expand_path(IOState &io, const char *path, const fs::path &pref_path);
 std::string convert_path(const std::string &path);
-std::string translate_path(const char *path, VitaIoDevice &device, const IOState &io);
+std::string translate_path(const char *path, VitaIoDevice &device, const IOState::DevicePaths &device_paths);
 
 /**
  * @brief Copy all directories and files from one location into another
