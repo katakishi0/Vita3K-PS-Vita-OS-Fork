@@ -287,6 +287,10 @@ bool init_theme(GuiState &gui, EmuEnvState &emuenv, const std::string &content_i
                     stbi_image_free(data);
                 }
 
+                // Bgm theme
+                if (!home_property.child("m_bgmFilePath").text().empty())
+                    path_bgm = { "ux0", fmt::format("theme/{}/{}", content_id, home_property.child("m_bgmFilePath").text().as_string()) };
+
                 // Home
                 for (const auto &param : home_property.child("m_bgParam")) {
                     // Theme Background
